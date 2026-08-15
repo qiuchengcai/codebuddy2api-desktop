@@ -132,7 +132,18 @@ web.py (FastAPI 入口, Uvicorn)
 - PowerShell 5.1 写文件默认 ANSI；本项目 Python 源码全部 UTF-8，用 VS Code 等编辑器或显式指定编码。
 - 直连 GitHub 被墙：拉代码用 `fork-mirror`（ghproxy），GitHub API（api.github.com）可直连，npm/pip 走 npmmirror/清华镜像。
 
-## 8. Codex 桌面版接入（已配置）
+## 8. Windows 桌面版（feat/desktop-app 分支）
+
+`desktop/` 目录是一个 **Tauri 2 桌面外壳**：托盘常驻、原生窗口内嵌本管理台、自动托管后端进程（随应用启动/退出）、首次运行引导设置 admin 密码、自动分配空闲端口。详见 `desktop/README.md`。
+
+- 构建：`desktop\build.ps1` → 便携版产物 `desktop\release\CodeBuddy2API\`（exe + WebView2Loader.dll + libgcc/libwinpthread + backend\codebuddy2api-backend.exe）。
+- 运行数据在 `%APPDATA%\CodeBuddy2API\`（与命令行模式的数据互不共享）。
+- 开发调试：`cd desktop\src-tauri; cargo run`（自动探测仓库 venv）。
+- **本机工具链坑**：Rust 用 GNU 工具链（免 MSVC）；rustup 的 minimal mingw 组件缺 `dlltool/as/cpp/cc1`，已从清华 MSYS2 镜像补齐到 `%USERPROFILE%\.cargo\bin`（as/dlltool/gcc/cc1 + DLL），gcc 的 cc1 布局在 `%USERPROFILE%\.cargo\lib\gcc\...`；cargo 构建必须保证 `%USERPROFILE%\.cargo\bin` 在 PATH。换机器开发时按 desktop/README.md 重新配。
+
+
+
+## 9. Codex 桌面版接入（已配置）
 
 本机 Codex 桌面版（OpenAI Codex 26.810）已接入本服务：
 
