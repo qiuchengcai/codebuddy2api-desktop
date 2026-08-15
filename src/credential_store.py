@@ -145,11 +145,13 @@ class CodeBuddyCredentialStore:
                 os.fsync(file_handle.fileno())
             os.chmod(temporary_path, 0o600)
             os.replace(temporary_path, file_path)
-            directory_fd = os.open(self.creds_dir, os.O_RDONLY)
-            try:
-                os.fsync(directory_fd)
-            finally:
-                os.close(directory_fd)
+            if os.name != "nt":
+                # Windows 无法用 os.open 打开目录；rename 的持久性依赖文件级 fsync。
+                directory_fd = os.open(self.creds_dir, os.O_RDONLY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
         except Exception:
             if fd is not None:
                 os.close(fd)

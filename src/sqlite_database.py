@@ -457,6 +457,11 @@ class SQLiteDatabase:
         if directory.is_symlink():
             raise RuntimeError(f"SQLite data directory must not be a symbolic link: {directory}")
 
+        if os.name == "nt":
+            # Windows 无法用 os.open 打开目录（PermissionError）。
+            # 符号链接检查已由上方 is_symlink() 完成，目录权限由 NTFS ACL 管理。
+            return
+
         flags = (
             os.O_RDONLY
             | getattr(os, "O_DIRECTORY", 0)
@@ -488,7 +493,9 @@ class SQLiteDatabase:
         try:
             if not stat.S_ISREG(os.fstat(descriptor).st_mode):
                 raise RuntimeError(f"SQLite database must be a regular file: {self.path}")
-            os.fchmod(descriptor, 0o600)
+            if os.name != "nt":
+                # Windows 无 fchmod；且 chmod 0600 会设置只读属性，破坏 SQLite 写入。
+                os.fchmod(descriptor, 0o600)
         finally:
             os.close(descriptor)
 
@@ -520,7 +527,8 @@ class SQLiteDatabase:
                     raise RuntimeError(
                         f"SQLite sidecar must be a regular file: {sidecar_path}"
                     )
-                os.fchmod(descriptor, 0o600)
+                if os.name != "nt":
+                    os.fchmod(descriptor, 0o600)
             finally:
                 os.close(descriptor)
 
