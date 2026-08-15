@@ -6,7 +6,8 @@ from pydantic import BaseModel, StringConstraints
 
 DUMMY_PASSWORD_HASH = "pbkdf2_sha256$600000$Q2ZpaYeWHUv958nZM_Zl6A$cRI0uf1Yms6VBjzrG-XchKqQzqc6GSC1w09w2070AH8"
 SESSION_COOKIE_NAME = "codebuddy2api_session"
-SESSION_TTL_SECONDS = 7 * 24 * 60 * 60
+# 本地桌面场景：会话滑动续期 365 天（登录一次长期有效）
+SESSION_TTL_SECONDS = 365 * 24 * 60 * 60
 SESSION_REFRESH_STATE_KEY = "session_cookie_refresh"
 API_KEY_PREFIX = "sk-"
 

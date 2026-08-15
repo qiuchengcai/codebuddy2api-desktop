@@ -111,7 +111,7 @@ class PrivateNoStoreResponseTests(TempConfigMixin, unittest.IsolatedAsyncioTestC
             with self.subTest(status=response.status_code):
                 cookie = response.headers["Set-Cookie"]
                 self.assertIn(f"{SESSION_COOKIE_NAME}={self.session_id}", cookie)
-                self.assertIn("Max-Age=604800", cookie)
+                self.assertIn("Max-Age=31536000", cookie)
                 self.assertIn("HttpOnly", cookie)
                 self.assertIn("SameSite=lax", cookie)
 
@@ -133,7 +133,7 @@ class PrivateNoStoreResponseTests(TempConfigMixin, unittest.IsolatedAsyncioTestC
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Max-Age=604800", response.headers["Set-Cookie"])
+        self.assertIn("Max-Age=31536000", response.headers["Set-Cookie"])
         self.assertIn("Secure", response.headers["Set-Cookie"])
 
     async def test_invalid_session_does_not_refresh_cookie(self):
@@ -224,7 +224,7 @@ class PrivateNoStoreResponseTests(TempConfigMixin, unittest.IsolatedAsyncioTestC
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
         self.assertIn("frame-ancestors 'none'", response.headers["Content-Security-Policy"])
-        self.assertIn("Max-Age=604800", response.headers["Set-Cookie"])
+        self.assertIn("Max-Age=31536000", response.headers["Set-Cookie"])
 
     async def test_public_health_response_is_not_forced_to_no_store(self):
         response = await self._request("GET", "/health")
