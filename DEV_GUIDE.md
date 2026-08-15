@@ -56,13 +56,21 @@ venv\Scripts\pip.exe install -r requirements-dev.txt -i https://pypi.tuna.tsingh
 
 ```powershell
 # remotes：
-#   fork-mirror → ghproxy 代理的 IceeAn 仓库（拉取用，直连被墙）
-#   fork        → 官方地址（推送用，当前网络不可达）
+#   github      → https://github.com/qiuchengcai/codebuddy2api-desktop.git（本仓库，推送目标）
+#   fork-mirror → ghproxy 代理的 IceeAn 仓库（拉取上游更新用）
 #   origin/mirror → 原版 xueyue33（仅参考）
 git fetch fork-mirror main          # 拉上游更新
 git diff main fork-mirror/main      # 查看上游变化
-# 开发：新功能/修复都开分支；main 保持与上游同步
+
+# 推送到 GitHub（注意：GitHub 上 main 的历史已重写去除了 .github/workflows，
+# 与本地 feat/desktop-app 同一谱系，直接推送即可）
+git push github feat/desktop-app:main
 ```
+
+> 本机 GitHub 访问必须走系统代理：git 已配置全局代理（`http.proxy = http://127.0.0.1:7897`），
+> gh CLI 需要 `HTTPS_PROXY=http://127.0.0.1:7897` 环境变量。
+> 登录信息：GitHub 账号 qiuchengcai（gh 设备流登录，凭据存于 Windows 凭据管理器/gh 配置），
+> 另有 SSH 密钥 `~/.ssh/id_ed25519`（尚未上传到账号，如需 SSH 推送先 `gh ssh-key add`）。
 
 当前本地分支：`fix/windows-startup`（本机 Windows 兼容修复，见 §5）。
 
