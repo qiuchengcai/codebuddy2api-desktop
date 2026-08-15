@@ -27,6 +27,25 @@ interface PollAuthResponse {
   message?: string;
 }
 
+interface TauriInternals {
+  invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown>;
+}
+
+/** 是否运行在桌面版（Tauri WebView）内。 */
+function isTauriEnvironment(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+/** 通过桌面版外壳用系统默认浏览器打开登录页。 */
+async function openInSystemBrowser(url: string): Promise<void> {
+  const internals = (window as unknown as { __TAURI_INTERNALS__?: TauriInternals })
+    .__TAURI_INTERNALS__;
+  if (!internals) {
+    throw new Error('桌面环境不可用');
+  }
+  await internals.invoke('open_external', { url });
+}
+
 /**
  * CodeBuddy OAuth 登录轮询状态机。
  *
@@ -116,7 +135,7 @@ export function useOAuthPolling(options: OAuthPollingOptions = {}) {
       startedAtMs = Date.now();
       deadlineMs = startedAtMs + expiresInSeconds * 1000;
       elapsedSeconds.value = 0;
-      navigateAuthWindow(authUrl.value);
+      await navigateAuthWindow(authUrl.value);
       elapsedTimer = setInterval(() => {
         elapsedSeconds.value = Math.floor((Date.now() - startedAtMs) / 1000);
         if (Date.now() >= deadlineMs) {
@@ -199,6 +218,11 @@ export function useOAuthPolling(options: OAuthPollingOptions = {}) {
   }
 
   function preopenAuthWindow(): void {
+    if (isTauriEnvironment()) {
+      // 桌面端：登录页交给系统浏览器，不创建应用内新窗口。
+      authWindow = null;
+      return;
+    }
     try {
       authWindow = window.open('about:blank', '_blank');
     } catch {
@@ -207,7 +231,16 @@ export function useOAuthPolling(options: OAuthPollingOptions = {}) {
     manualOpenRequired.value = authWindow === null;
   }
 
-  function navigateAuthWindow(url: string): void {
+  async function navigateAuthWindow(url: string): Promise<void> {
+    if (isTauriEnvironment()) {
+      try {
+        await openInSystemBrowser(url);
+        manualOpenRequired.value = false;
+      } catch {
+        manualOpenRequired.value = true;
+      }
+      return;
+    }
     if (!authWindow || authWindow.closed) {
       authWindow = null;
       manualOpenRequired.value = true;
@@ -223,11 +256,15 @@ export function useOAuthPolling(options: OAuthPollingOptions = {}) {
     }
   }
 
-  function openAuthUrl(): void {
+  async function openAuthUrl(): Promise<void> {
     if (!authUrl.value) return;
+    if (isTauriEnvironment()) {
+      await navigateAuthWindow(authUrl.value);
+      return;
+    }
     releaseAuthWindow(false);
     preopenAuthWindow();
-    if (authWindow) navigateAuthWindow(authUrl.value);
+    if (authWindow) await navigateAuthWindow(authUrl.value);
   }
 
   function isCurrentController(controller: AbortController): boolean {

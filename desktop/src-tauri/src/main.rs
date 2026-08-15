@@ -202,6 +202,22 @@ fn load_tray_icon() -> tauri::image::Image<'static> {
     tauri::image::Image::new_owned(rgba.into_raw(), width, height)
 }
 
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err("仅允许打开 HTTP(S) 链接".to_string());
+    }
+    // 加引号保护 & 等 cmd 元字符；URL 已由前端 normalizeExternalHttpUrl 校验。
+    let quoted = format!("\"{}\"", trimmed.replace('"', ""));
+    Command::new("cmd")
+        .args(["/C", "start", "", &quoted])
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|e| format!("打开浏览器失败：{e}"))?;
+    Ok(())
+}
+
 fn main() {
     let port = find_free_port();
     let data_dir = app_data_dir();
@@ -230,7 +246,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_startup_state,
             setup_admin,
-            start_backend
+            start_backend,
+            open_external
         ])
         .setup(|app| {
             let show_item = MenuItem::with_id(app, "show", "显示主界面", true, None::<&str>)?;

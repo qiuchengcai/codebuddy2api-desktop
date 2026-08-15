@@ -46,6 +46,7 @@ describe('useOAuthPolling', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
   });
 
   it('start() 成功后开始轮询，pollAuth 严格返回 saved=true 时调用 onSuccess', async () => {
@@ -888,5 +889,95 @@ describe('useOAuthPolling', () => {
     expect(oauth.elapsedSeconds.value).toBe(0);
     expect(oauth.polling.value).toBe(false);
     await startPromise;
+  });
+
+  describe('Tauri 桌面环境', () => {
+    const tauriInvoke = vi.fn<
+      (command: string, args?: Record<string, unknown>) => Promise<unknown>
+    >();
+
+    function stubTauriEnvironment(): void {
+      Object.defineProperty(window, '__TAURI_INTERNALS__', {
+        configurable: true,
+        writable: true,
+        value: { invoke: tauriInvoke },
+      });
+    }
+
+    function stubPendingStart(): {
+      oauth: ReturnType<typeof useOAuthPolling>;
+      startPromise: Promise<void>;
+    } {
+      vi.spyOn(codebuddyOAuthApi, 'startAuth').mockResolvedValue({
+        verification_uri_complete: 'https://cb/auth',
+        auth_state: 'state-tauri',
+      });
+      const pending = new ApiError(400, 'pending', { error: 'authorization_pending' });
+      vi.spyOn(codebuddyOAuthApi, 'pollAuth').mockRejectedValue(pending);
+      const oauth = useOAuthPolling({ pollIntervalMs: 5000 });
+      const startPromise = oauth.start();
+      return { oauth, startPromise };
+    }
+
+    beforeEach(() => {
+      tauriInvoke.mockReset();
+      tauriInvoke.mockResolvedValue(undefined);
+    });
+
+    it('start() 用系统浏览器打开登录页，不创建应用内窗口', async () => {
+      stubTauriEnvironment();
+      const { oauth, startPromise } = stubPendingStart();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(tauriInvoke).toHaveBeenCalledWith('open_external', {
+        url: 'https://cb/auth',
+      });
+      expect(window.open).not.toHaveBeenCalled();
+      expect(oauth.manualOpenRequired.value).toBe(false);
+
+      oauth.reset();
+      await startPromise;
+    });
+
+    it('openAuthUrl() 在桌面环境重复用系统浏览器打开', async () => {
+      stubTauriEnvironment();
+      const { oauth, startPromise } = stubPendingStart();
+      await vi.advanceTimersByTimeAsync(0);
+
+      await oauth.openAuthUrl();
+      expect(tauriInvoke).toHaveBeenCalledTimes(2);
+      expect(oauth.manualOpenRequired.value).toBe(false);
+
+      oauth.reset();
+      await startPromise;
+    });
+
+    it('系统浏览器打开失败时提示手动打开', async () => {
+      stubTauriEnvironment();
+      tauriInvoke.mockRejectedValue(new Error('no browser'));
+      const { oauth, startPromise } = stubPendingStart();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(oauth.manualOpenRequired.value).toBe(true);
+
+      oauth.reset();
+      await startPromise;
+    });
+
+    it('缺少 internals 实现时视为失败并提示手动打开', async () => {
+      Object.defineProperty(window, '__TAURI_INTERNALS__', {
+        configurable: true,
+        writable: true,
+        value: undefined,
+      });
+      const { oauth, startPromise } = stubPendingStart();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(oauth.manualOpenRequired.value).toBe(true);
+      expect(window.open).not.toHaveBeenCalled();
+
+      oauth.reset();
+      await startPromise;
+    });
   });
 });
