@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CodeBuddy2API</title>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      background: radial-gradient(1200px 700px at 20% 0%, #1c2740 0%, #0d1117 55%);
+      color: #e6edf3;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card {
+      width: 400px;
+      max-width: 92vw;
+      background: rgba(22, 27, 34, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 32px 28px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+      text-align: center;
+    }
+    .logo {
+      width: 64px; height: 64px;
+      border-radius: 16px;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+    p.sub { color: #8b949e; font-size: 13px; line-height: 1.6; margin-bottom: 22px; }
+    label { display: block; text-align: left; font-size: 13px; color: #c9d1d9; margin: 12px 0 6px; }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #30363d;
+      background: #0d1117;
+      color: #e6edf3;
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus { border-color: #4c8dff; }
+    button {
+      width: 100%;
+      margin-top: 20px;
+      padding: 11px 0;
+      border: none;
+      border-radius: 8px;
+      background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    button:disabled { opacity: 0.5; cursor: wait; }
+    .error { color: #f85149; font-size: 13px; margin-top: 10px; min-height: 18px; }
+    .status { color: #8b949e; font-size: 13px; margin-top: 14px; }
+    .spinner {
+      width: 28px; height: 28px;
+      margin: 4px auto 0;
+      border: 3px solid rgba(255,255,255,0.15);
+      border-top-color: #4c8dff;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img class="logo" src="logo.png" alt="logo" />
+    <h1>CodeBuddy2API</h1>
+
+    <!-- 首次运行：设置管理员密码 -->
+    <div id="setup">
+      <p class="sub">首次运行，请设置管理台登录密码。<br />用户名固定为 <b>admin</b>。</p>
+      <label for="password">登录密码</label>
+      <input id="password" type="password" placeholder="至少 6 个字符" autocomplete="new-password" />
+      <label for="confirm">确认密码</label>
+      <input id="confirm" type="password" placeholder="再次输入密码" autocomplete="new-password" />
+      <button id="setup-btn">设置并启动服务</button>
+      <div class="error" id="setup-error"></div>
+    </div>
+
+    <!-- 启动中 -->
+    <div id="starting" class="hidden">
+      <p class="sub">正在启动本地服务…</p>
+      <div class="spinner"></div>
+      <div class="status" id="start-status"></div>
+      <div class="error" id="start-error"></div>
+    </div>
+  </div>
+
+  <script>
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    let state = null;
+
+    function show(id) {
+      ["setup", "starting"].forEach((x) =>
+        document.getElementById(x).classList.toggle("hidden", x !== id)
+      );
+    }
+
+    async function startFlow() {
+      show("starting");
+      const statusEl = document.getElementById("start-status");
+      statusEl.textContent = "初始化中…";
+      try {
+        await invoke("start_backend");
+        statusEl.textContent = "服务已就绪，正在打开管理台…";
+        setTimeout(() => {
+          window.location.href = "http://127.0.0.1:" + state.port + "/";
+        }, 400);
+      } catch (e) {
+        document.getElementById("start-error").textContent = String(e);
+        statusEl.textContent = "";
+      }
+    }
+
+    document.getElementById("setup-btn").addEventListener("click", async () => {
+      const pwd = document.getElementById("password").value;
+      const confirm = document.getElementById("confirm").value;
+      const errEl = document.getElementById("setup-error");
+      errEl.textContent = "";
+      if (pwd.length < 6) { errEl.textContent = "密码至少需要 6 个字符"; return; }
+      if (pwd !== confirm) { errEl.textContent = "两次输入的密码不一致"; return; }
+      const btn = document.getElementById("setup-btn");
+      btn.disabled = true;
+      try {
+        await invoke("setup_admin", { password: pwd });
+        await startFlow();
+      } catch (e) {
+        errEl.textContent = String(e);
+        btn.disabled = false;
+      }
+    });
+
+    (async function init() {
+      try {
+        state = await invoke("get_startup_state");
+        if (state.needs_setup) {
+          show("setup");
+        } else {
+          await startFlow();
+        }
+      } catch (e) {
+        document.getElementById("start-error").textContent = String(e);
+        show("starting");
+      }
+    })();
+  </script>
+</body>
+</html>
